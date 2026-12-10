@@ -1,0 +1,7 @@
+include LICENSE
+include README.md README.en.md CHANGELOG.md SECURITY.md
+prune tests
+prune experiments
+prune scripts
+prune .github
+global-exclude *.py[cod]

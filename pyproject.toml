@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-compass"
+dynamic = ["version"]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+description = "Local measurement for AI agent delegation experiments"
+requires-python = ">=3.11"
+
+[project.scripts]
+agent-compass = "agent_compass.__main__:main"
+
+[tool.setuptools]
+packages = ["agent_compass", "agent_compass.providers"]
+
+[tool.setuptools.dynamic]
+version = {attr = "agent_compass.__version__"}
