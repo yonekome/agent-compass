@@ -7,6 +7,7 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
+import sysconfig
 
 # Filesystem access rights through ABI 3, in kernel bit order.
 EXECUTE = 1 << 0
@@ -64,6 +65,34 @@ def assert_denied(action):
     raise RuntimeError("a prohibited fixture operation succeeded")
 
 
+def python_runtime_readonly():
+    """Resolve the probe interpreter's stdlib and named shared libraries before Landlock."""
+    # Resolve venv paths against the base installation so the probe needs no
+    # third-party site-packages tree from the active environment.
+    stdlib = {
+        Path(sysconfig.get_path(name, vars={"base": sys.base_prefix, "platbase": sys.base_exec_prefix}))
+        for name in ("stdlib", "platstdlib")
+    }
+    libraries = set()
+    if sysconfig.get_config_var("Py_ENABLE_SHARED"):
+        names = {
+            name for key in ("LDLIBRARY", "INSTSONAME")
+            if (name := sysconfig.get_config_var(key)) and Path(name).name == name
+            and name.startswith("libpython") and ".so" in name
+        }
+        # Some relocatable distributions retain the build-time LIBDIR.
+        candidates = {Path(sys.base_exec_prefix) / "lib", *(path.parent for path in stdlib)}
+        libdir = sysconfig.get_config_var("LIBDIR")
+        if libdir and Path(libdir).is_absolute():
+            candidates.add(Path(libdir))
+        for directory in candidates:
+            for name in names:
+                path = directory / name
+                if path.is_file():
+                    libraries.add(path.resolve())
+    return sorted({path.resolve() for path in stdlib if path.is_dir()} | libraries)
+
+
 def probe(fixture, scratch):
     sample = fixture / "sample"
     link = scratch / "sample-link"
@@ -77,7 +106,7 @@ def probe(fixture, scratch):
     assert_denied(lambda: link.write_text("changed"))
     assert_denied(lambda: (fixture / "outside").read_text())
     subprocess.run(
-        [sys.executable, "-I", "-c",
+        [sys.executable, "-I", "-B", "-S", "-c",
          "from pathlib import Path; import sys\n"
          "p = Path(sys.argv[1]); assert p.read_text() == 'dummy\\n'\n"
          "try: p.write_text('changed')\n"

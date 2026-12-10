@@ -92,6 +92,28 @@ class AnalyzeTests(TestCase):
             self.assertEqual(measures["provider_response_text_utf8_bytes"], len(ANSWER.encode()))
             self.assertGreaterEqual(measures["through_report_seconds"], measures["approval_wait_seconds"])
 
+    def test_fixture_allows_only_named_relocated_python_runtime_paths(self):
+        from experiments.readonly import python_runtime_readonly
+
+        with TemporaryDirectory() as directory:
+            prefix = Path(directory)
+            lib = prefix / "lib"
+            stdlib = lib / "python3.13"
+            stdlib.mkdir(parents=True)
+            shared = lib / "libpython3.13.so.1.0"
+            shared.touch()
+            (lib / "libpython3.13.so").symlink_to(shared.name)
+            (lib / "unrelated.so").touch()
+            values = {"Py_ENABLE_SHARED": 1, "LDLIBRARY": "libpython3.13.so",
+                      "INSTSONAME": shared.name, "LIBDIR": str(prefix / "old-build-location")}
+            with (
+                patch("experiments.readonly.sys.base_prefix", str(prefix)),
+                patch("experiments.readonly.sys.base_exec_prefix", str(prefix)),
+                patch("experiments.readonly.sysconfig.get_path", return_value=str(stdlib)),
+                patch("experiments.readonly.sysconfig.get_config_var", side_effect=values.get),
+            ):
+                self.assertEqual(set(python_runtime_readonly()), {shared.resolve(), stdlib.resolve()})
+
     @skipUnless(sys.platform == "linux", "requires a Linux controlling terminal")
     def test_review_without_terminal_cannot_use_stdin_as_approval(self):
         raw = json.dumps(REQUEST).encode()

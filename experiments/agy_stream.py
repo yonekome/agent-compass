@@ -13,7 +13,7 @@ from dataclasses import asdict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from readonly import prepare, probe, restrict
+from readonly import prepare, probe, python_runtime_readonly, restrict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from agent_compass.measurement import usage_delta
@@ -25,12 +25,13 @@ from agent_compass.providers.common import JsonProcess, decode
 
 def worker(mode, fixture, scratch, agy, credential, prompt=None):
     fixture, scratch, agy, credential = map(Path, (fixture, scratch, agy, credential))
-    executable = ["/usr/bin", "/usr/lib", agy]
+    executable = ["/usr/bin", "/usr/lib", agy, sys.executable]
     readonly = [fixture, "/etc/ssl", "/etc/hosts", "/etc/nsswitch.conf",
                 "/etc/resolv.conf", "/etc/localtime", "/usr/share/zoneinfo",
                 "/proc/self", "/dev/urandom"]
     if mode != "check":
         readonly.append(credential)
+    readonly.extend(python_runtime_readonly())
     restrict(readonly, [scratch, "/dev/null"], executable)
     probe(fixture, scratch)
     print("fixture checks passed", file=sys.stderr, flush=True)
